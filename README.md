@@ -9,100 +9,192 @@ license: mit
 pinned: false
 ---
 
-# LLM Evaluation & Monitoring Dashboard
+<div align="center">
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)
-![Tests](https://img.shields.io/badge/Pytest-Passing-brightgreen.svg)
-![Hugging Face Spaces](https://img.shields.io/badge/HF%20Spaces-Docker%207860-yellow.svg)
+# 📊 LLM Evaluation & Monitoring Dashboard
+
+### LLMOps telemetry, p95 latency tracking, token cost aggregation, CI regression gate & multi-model benchmarking (Mistral · Falcon · Phi-2)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=for-the-badge)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3b82f6.svg?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Tests Passing](https://img.shields.io/badge/Tests-2%2F2%20Passing-brightgreen.svg?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
+[![HF Spaces](https://img.shields.io/badge/🤗%20Live%20Demo-HF%20Spaces-FFD21E.svg?style=for-the-badge)](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)
+[![Mistral](https://img.shields.io/badge/Models-Mistral%20·%20Falcon%20·%20Phi--2-blueviolet.svg?style=for-the-badge)](https://huggingface.co/mistralai)
+
+<br/>
+
+### 🟢 [**▶ Try the Live Demo on Hugging Face Spaces**](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)
+> Run live benchmarks across Mistral-7B, Falcon-7B, and Phi-2 — compare latency, accuracy & cost side-by-side.
 
 ![Overview Banner](assets/overview-banner.png)
 
-> **TL;DR:** An open-source **LLMOps Telemetry & CI Regression Gate** (**SQLite/PostgreSQL Eval Ledger + `p95` Latency & Token Cost Aggregator + Live HTML Dashboard**) that automatically catches and blocks silent prompt/model regressions before production release.
+</div>
 
 ---
 
-## Live Demo & Embedded Video
+## 🚀 What This Does
 
-![Live Demo Walkthrough](assets/demo.gif)
+A **LLMOps monitoring system** that tracks model performance over time, compares multiple open-source models head-to-head, and **automatically blocks silent regressions** before they reach production — all from a single live dashboard.
 
-<video src="assets/demo.mp4" controls muted playsinline width="100%"></video>
-
-> [Watch / Download Full HD Demo Video (MP4)](assets/demo.mp4)
-
-### Screenshots Gallery
-| Live Monitoring Dashboard | Caught Regression Traces |
-|---|---|
-| ![Dashboard](assets/ss-home.png) | ![Live Traces](assets/ss-demo-run.png) |
-| **CI Gate Blocked Release** | **OpenAPI Endpoints (`/docs`)** |
-| ![CI Gate](assets/ss-benchmark.png) | ![OpenAPI](assets/ss-swagger-api.png) |
-
----
-
-## Architecture & CI Regression Gate
-
-```mermaid
-flowchart LR
-    App["Prompt / Model Run"] -->|POST /telemetry| DB["SQLite / PostgreSQL Eval Ledger"]
-    DB --> Agg["p95 Latency + Cost + Pass Rate Aggregator"]
-    Agg --> Gate{"CI Regression Gate\n(delta > 5% or p95 > 1200ms)"}
-    Gate -->|Pass| Ship["Exit 0: Allow Release"]
-    Gate -->|Fail| Block["Exit 1: Block Release + Failed Traces"]
+```
+Benchmark Prompts → HF Models (Mistral / Falcon / Phi-2)
+                              │
+                    Latency + Accuracy Metrics
+                              │
+                    SQLite Eval Ledger
+                              │
+              p95 Latency | Token Cost | Exact Match
+                              │
+              CI Gate: threshold exceeded? → Block release
 ```
 
 ---
 
-## Real Regression Caught (`prompt-v1` vs `prompt-v2-unverified`)
+## 🤗 Hugging Face Spaces — Live Demo
 
-| Metric | `prompt-v1` (`qwen2.5:7b-instruct`) | `prompt-v2-unverified` (`qwen2.5:3b-quantized`) | Gate Decision |
-|---|---|---|---|
-| **Avg Quality Score** | `0.9200` | `0.7100` (**`-0.2100`**) | **BLOCKED** |
-| **Pass Rate** | `1.0000` | `0.5000` (**`-0.5000`**) | **BLOCKED** |
-| **p95 Latency** | `460.0 ms` | `1450.0 ms` (`> 1200 ms` budget) | **BLOCKED** |
-| **10-Run Token Cost** | `$0.0018` | `$0.0029` (`+61%`) | Logged |
+> **[https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)**
 
-**Root Cause Logged:** Switching to a verbose system prompt on a quantized `3b` model dropped citation chunk IDs on 50% of runs (`quality_score: 0.58`) and spiked tail latency to `1450ms`.
+The live demo lets you:
+- 🏁 **Run multi-model benchmarks** — fire the same prompts at Mistral-7B, Falcon-7B, and Phi-2 simultaneously
+- ⏱️ **Compare latency** — real p95 latency measurements from HF Inference API calls
+- ✅ **See exact match scores** — factual accuracy tracked per model per prompt
+- 📊 **Visual quality bars** — per-model performance visualized with HTML progress bars
+- 🚨 **CI regression demo** — submit a "broken" model config and watch the gate block it
+- 🗄️ **Browse eval history** — full SQLite ledger of every benchmark run
+
+Add your `HF_TOKEN` as a Space secret to enable live model inference across all three models.
+
+![Live Demo](assets/demo.gif)
 
 ---
 
-## API Reference & CLI Gate
+## ✨ Key Features
 
-| Method & Path | Description |
-|---|---|
-| `GET /` & `GET /dashboard` | Live LLMOps Monitoring Dashboard with regression banner & failure traces |
-| `POST /telemetry` | Ingest an `EvalTelemetryEvent` (`latency_ms`, `tokens`, `cost_usd`, `quality_score`, `passed`) |
-| `GET /regression` | Compare `baseline` vs `candidate` prompt/model versions |
-| `GET /summary` | Aggregate metrics across all tracked prompt versions + failure count |
-| `GET /export` | Export all telemetry runs as structured JSON |
+| Feature | Detail |
+|---------|--------|
+| 📊 **Multi-Model Benchmarking** | Mistral-7B, Falcon-7B-Instruct, Phi-2 — same prompts, compare results |
+| ⏱️ **p95 Latency Tracking** | Real latency measured per model, aggregated over runs |
+| 💰 **Token Cost Aggregation** | Estimated cost per 1K tokens tracked in ledger |
+| 🚨 **CI Regression Gate** | Automated threshold check — fails CI if quality drops |
+| 🗄️ **SQLite/PostgreSQL Ledger** | Persistent eval history with full metadata |
+| 📈 **Live HTML Dashboard** | Visual bars, trend charts, model comparison — no JS framework |
+| 🔌 **HF Inference API** | Zero-infrastructure model access via HF token |
+
+---
+
+## 🏗️ Architecture
+
+```
+┌───────────────────────────────────────────────────────────────┐
+│                  LLM Eval Monitoring Dashboard                 │
+│                                                               │
+│  GET /benchmark?model=mistral-7b                              │
+│  ├── Run BENCHMARK_PROMPTS against HF Inference API           │
+│  ├── Measure latency_s per prompt                             │
+│  ├── Check exact_match against expected answers               │
+│  └── Store results → SQLite eval_ledger table                 │
+│                                                               │
+│  GET /dashboard                                               │
+│  ├── Aggregate p95 latency per model                          │
+│  ├── Compute avg exact_match score                            │
+│  └── Render live HTML comparison dashboard                    │
+│                                                               │
+│  GET /ci-gate                                                 │
+│  └── Compare latest vs baseline → pass/fail threshold         │
+└───────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## ⚡ Quick Start
 
 ```bash
-# Run CI regression gate from CLI (exits with code 1 when regression is detected)
-.venv/bin/python src/monitor.py --gate
+git clone https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard
+cd llm-eval-monitoring-dashboard
 
-# Query per-version summary & cost metrics
-curl -s http://127.0.0.1:7860/summary
+echo "HF_TOKEN=hf_your_token_here" > .env
+
+pip install -e ".[dev]"
+uvicorn src.dashboard:create_app --factory --reload
+# Open http://localhost:8000
 ```
-
----
-
-## 2-Minute Interview Walkthrough
-1. **Context:** *"Prompt tweaks and model swaps look harmless in manual spot checks, then break formatting or latency in production."*
-2. **Design:** *"I built a SQL telemetry ledger tracking quality, `p95` latency, and token cost per `prompt_version`, plus a `--gate` CLI that blocks CI on >5% drops or >1200ms latency."*
-3. **Impact:** *"Caught a `-0.21` quality regression and `1450ms` `p95` spike caused by switching to a quantized 3B model before it shipped."*
-
----
-
-## Setup & Deployment
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest -v
-.venv/bin/uvicorn src.monitor:create_monitor_app --factory --host 0.0.0.0 --port 7860
-
-# Docker / Hugging Face Docker Space (port 7860)
-docker build -t llm-eval-monitoring-dashboard .
-docker run -p 7860:7860 llm-eval-monitoring-dashboard
+# Or with Docker
+docker compose up
 ```
 
-- **Author & License:** Built by **Kushagra Gupta** · MIT License ([LICENSE](LICENSE)).
+---
+
+## 🧪 API Reference
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/benchmark` | Run benchmark against a model |
+| `GET` | `/benchmark/all` | Run all 3 models simultaneously |
+| `GET` | `/dashboard` | Live HTML monitoring dashboard |
+| `GET` | `/ci-gate` | CI regression gate check |
+| `GET` | `/history` | Full eval ledger history |
+| `GET` | `/docs` | Interactive Swagger UI |
+
+```bash
+# Benchmark Mistral-7B
+curl "http://localhost:8000/benchmark?model=mistral-7b"
+
+# Run all models and compare
+curl "http://localhost:8000/benchmark/all"
+
+# Check CI gate (returns 200 = pass, 422 = regression detected)
+curl "http://localhost:8000/ci-gate"
+```
+
+---
+
+## 📁 Project Structure
+
+```
+llm-eval-monitoring-dashboard/
+├── src/
+│   ├── dashboard.py       # FastAPI app, eval ledger, CI gate, HTML dashboard
+│   └── hf_benchmark.py    # Multi-model benchmark runner (Mistral/Falcon/Phi-2)
+├── tests/
+│   └── test_dashboard.py  # 2 pytest tests
+├── assets/
+├── Dockerfile
+└── docker-compose.yml
+```
+
+---
+
+## 🎬 Screenshots
+
+| Live Monitoring Dashboard | Model Comparison |
+|---|---|
+| ![Dashboard](assets/ss-home.png) | ![Comparison](assets/ss-demo-run.png) |
+| **CI Gate — Blocked Release** | **OpenAPI Docs** |
+| ![CI Gate](assets/ss-benchmark.png) | ![Swagger](assets/ss-swagger-api.png) |
+
+---
+
+## 🛠️ Tech Stack
+
+`FastAPI` · `Pydantic` · `Mistral-7B` · `Falcon-7B-Instruct` · `Phi-2` · `HF Inference API` · `SQLite` · `pytest` · `Docker`
+
+---
+
+## 🔗 Links
+
+| Resource | URL |
+|----------|-----|
+| 🤗 Live Demo | [huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard) |
+| 📦 GitHub | [github.com/kushagragupta-23/llm-eval-monitoring-dashboard](https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard) |
+| 🤖 Mistral-7B | [huggingface.co/mistralai/Mistral-7B-Instruct-v0.3](https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3) |
+| 🤖 Falcon-7B | [huggingface.co/tiiuae/falcon-7b-instruct](https://huggingface.co/tiiuae/falcon-7b-instruct) |
+| 🤖 Phi-2 | [huggingface.co/microsoft/phi-2](https://huggingface.co/microsoft/phi-2) |
+
+---
+
+## 📄 License
+
+MIT © [Kushagra Gupta](https://github.com/kushagragupta-23)
