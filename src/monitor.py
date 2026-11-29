@@ -225,6 +225,38 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
     def regression(baseline: str = "prompt-v1", candidate: str = "prompt-v2-unverified") -> dict[str, object]:
         return monitor.detect_regression(baseline, candidate)
 
+    @app.get("/summary")
+    def summary() -> dict[str, object]:
+        versions = [
+            r[0]
+            for r in monitor._conn.execute(
+                "SELECT DISTINCT prompt_version FROM eval_runs ORDER BY prompt_version ASC"
+            ).fetchall()
+        ]
+        return {
+            "versions": [monitor.summarize_version(v).__dict__ for v in versions],
+            "failures_count": len(monitor.list_failures(limit=1000)),
+        }
+
+    @app.get("/export")
+    def export_runs() -> list[dict[str, object]]:
+        rows = monitor._conn.execute(
+            "SELECT run_id, project, prompt_version, model_name, latency_ms, cost_usd, quality_score, passed FROM eval_runs"
+        ).fetchall()
+        return [
+            {
+                "run_id": r[0],
+                "project": r[1],
+                "prompt_version": r[2],
+                "model_name": r[3],
+                "latency_ms": r[4],
+                "cost_usd": r[5],
+                "quality_score": r[6],
+                "passed": bool(r[7]),
+            }
+            for r in rows
+        ]
+
     @app.get("/", response_class=HTMLResponse)
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard_html() -> HTMLResponse:
@@ -243,17 +275,17 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px;">
     <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #1e293b;">
       <div style="color:#22c55e;font-weight:700;">Baseline: {base['prompt_version']}</div>
-      <div style="font-size:14px;margin-top:6px;">Avg Quality: {base['avg_quality']} | Pass Rate: {base['pass_rate']} | p95: {base['p95_latency_ms']}ms</div>
+      <div style="font-size:14px;margin-top:6px;">Avg Quality: {base['avg_quality']} | Pass Rate: {base['pass_rate']} | p95: {base['p95_latency_ms']}ms | Cost: ${base['total_cost_usd']:.4f}</div>
     </div>
     <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #7f1d1d;">
       <div style="color:#ef4444;font-weight:700;">Candidate: {cand['prompt_version']}</div>
-      <div style="font-size:14px;margin-top:6px;">Avg Quality: {cand['avg_quality']} | Pass Rate: {cand['pass_rate']} | p95: {cand['p95_latency_ms']}ms</div>
+      <div style="font-size:14px;margin-top:6px;">Avg Quality: {cand['avg_quality']} | Pass Rate: {cand['pass_rate']} | p95: {cand['p95_latency_ms']}ms | Cost: ${cand['total_cost_usd']:.4f}</div>
     </div>
   </div>
   <h3>Caught Regression Reasons</h3>
-  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;">{json.dumps(report['reasons'], indent=2)}</pre>
+  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;white-space:pre-wrap;word-break:break-word;">{json.dumps(report['reasons'], indent=2)}</pre>
   <h3>Failed Traces</h3>
-  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;">{json.dumps(failures, indent=2)}</pre>
+  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;white-space:pre-wrap;word-break:break-word;">{json.dumps(failures, indent=2)}</pre>
 </main></body></html>"""
         )
 

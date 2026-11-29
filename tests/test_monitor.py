@@ -21,3 +21,7 @@ def test_dashboard_endpoint() -> None:
     r = client.get("/dashboard")
     assert r.status_code == 200
     assert "LLM Evaluation" in r.text
+    summary = client.get("/summary").json()
+    assert len(summary["versions"]) == 2
+    assert summary["failures_count"] == 5
+    assert len(client.get("/export").json()) == 20
