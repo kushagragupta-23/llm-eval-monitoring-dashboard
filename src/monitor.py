@@ -257,6 +257,28 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
             for r in rows
         ]
 
+    @app.get("/models")
+    def model_breakdown() -> list[dict[str, object]]:
+        rows = monitor._conn.execute(
+            """
+            SELECT model_name, COUNT(*), AVG(quality_score), AVG(latency_ms), SUM(cost_usd), SUM(passed)
+            FROM eval_runs
+            GROUP BY model_name
+            ORDER BY AVG(quality_score) DESC
+            """
+        ).fetchall()
+        return [
+            {
+                "model_name": r[0],
+                "runs": int(r[1]),
+                "avg_quality": round(float(r[2]), 4),
+                "avg_latency_ms": round(float(r[3]), 2),
+                "total_cost_usd": round(float(r[4]), 6),
+                "pass_rate": round(float(r[5]) / max(1, int(r[1])), 4),
+            }
+            for r in rows
+        ]
+
     @app.get("/", response_class=HTMLResponse)
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard_html() -> HTMLResponse:
@@ -264,6 +286,10 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
         failures = monitor.list_failures()
         base = report["baseline"]
         cand = report["candidate"]
+        b_qual_pct = int(round(float(base["avg_quality"]) * 100))
+        c_qual_pct = int(round(float(cand["avg_quality"]) * 100))
+        b_pass_pct = int(round(float(base["pass_rate"]) * 100))
+        c_pass_pct = int(round(float(cand["pass_rate"]) * 100))
         return HTMLResponse(
             f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -275,11 +301,19 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px;">
     <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #1e293b;">
       <div style="color:#22c55e;font-weight:700;">Baseline: {base['prompt_version']}</div>
-      <div style="font-size:14px;margin-top:6px;">Avg Quality: {base['avg_quality']} | Pass Rate: {base['pass_rate']} | p95: {base['p95_latency_ms']}ms | Cost: ${base['total_cost_usd']:.4f}</div>
+      <div style="font-size:14px;margin:6px 0 10px;">Avg Quality: {base['avg_quality']} | Pass Rate: {base['pass_rate']} | p95: {base['p95_latency_ms']}ms | Cost: ${base['total_cost_usd']:.4f}</div>
+      <div style="font-size:12px;color:#94a3b8;">Quality ({b_qual_pct}%)</div>
+      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:6px;"><div style="width:{b_qual_pct}%;height:100%;background:#22c55e;"></div></div>
+      <div style="font-size:12px;color:#94a3b8;">Pass Rate ({b_pass_pct}%)</div>
+      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;"><div style="width:{b_pass_pct}%;height:100%;background:#38bdf8;"></div></div>
     </div>
     <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #7f1d1d;">
       <div style="color:#ef4444;font-weight:700;">Candidate: {cand['prompt_version']}</div>
-      <div style="font-size:14px;margin-top:6px;">Avg Quality: {cand['avg_quality']} | Pass Rate: {cand['pass_rate']} | p95: {cand['p95_latency_ms']}ms | Cost: ${cand['total_cost_usd']:.4f}</div>
+      <div style="font-size:14px;margin:6px 0 10px;">Avg Quality: {cand['avg_quality']} | Pass Rate: {cand['pass_rate']} | p95: {cand['p95_latency_ms']}ms | Cost: ${cand['total_cost_usd']:.4f}</div>
+      <div style="font-size:12px;color:#94a3b8;">Quality ({c_qual_pct}%)</div>
+      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:6px;"><div style="width:{c_qual_pct}%;height:100%;background:#ef4444;"></div></div>
+      <div style="font-size:12px;color:#94a3b8;">Pass Rate ({c_pass_pct}%)</div>
+      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;"><div style="width:{c_pass_pct}%;height:100%;background:#f59e0b;"></div></div>
     </div>
   </div>
   <h3>Caught Regression Reasons</h3>

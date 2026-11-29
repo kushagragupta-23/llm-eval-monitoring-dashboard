@@ -25,3 +25,6 @@ def test_dashboard_endpoint() -> None:
     assert len(summary["versions"]) == 2
     assert summary["failures_count"] == 5
     assert len(client.get("/export").json()) == 20
+    models = client.get("/models").json()
+    assert len(models) == 2
+    assert models[0]["avg_quality"] >= models[1]["avg_quality"]
