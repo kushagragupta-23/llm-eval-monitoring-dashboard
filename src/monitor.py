@@ -290,38 +290,306 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
         c_qual_pct = int(round(float(cand["avg_quality"]) * 100))
         b_pass_pct = int(round(float(base["pass_rate"]) * 100))
         c_pass_pct = int(round(float(cand["pass_rate"]) * 100))
-        return HTMLResponse(
-            f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LLMOps Eval &amp; Monitoring Dashboard</title></head>
-<body style="font-family:-apple-system,sans-serif;background:#020617;color:#f8fafc;margin:0;padding:32px;">
-<main style="max-width:920px;margin:auto;">
-  <h1 style="margin:0 0 6px;">LLM Evaluation &amp; Monitoring Dashboard</h1>
-  <p style="color:#94a3b8;margin-top:0;">Regression Gate Status: <strong style="color:#ef4444;">REGRESSION CAUGHT ({report['regression_detected']})</strong></p>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px;">
-    <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #1e293b;">
-      <div style="color:#22c55e;font-weight:700;">Baseline: {base['prompt_version']}</div>
-      <div style="font-size:14px;margin:6px 0 10px;">Avg Quality: {base['avg_quality']} | Pass Rate: {base['pass_rate']} | p95: {base['p95_latency_ms']}ms | Cost: ${base['total_cost_usd']:.4f}</div>
-      <div style="font-size:12px;color:#94a3b8;">Quality ({b_qual_pct}%)</div>
-      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:6px;"><div style="width:{b_qual_pct}%;height:100%;background:#22c55e;"></div></div>
-      <div style="font-size:12px;color:#94a3b8;">Pass Rate ({b_pass_pct}%)</div>
-      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;"><div style="width:{b_pass_pct}%;height:100%;background:#38bdf8;"></div></div>
-    </div>
-    <div style="background:#0f172a;padding:16px;border-radius:10px;border:1px solid #7f1d1d;">
-      <div style="color:#ef4444;font-weight:700;">Candidate: {cand['prompt_version']}</div>
-      <div style="font-size:14px;margin:6px 0 10px;">Avg Quality: {cand['avg_quality']} | Pass Rate: {cand['pass_rate']} | p95: {cand['p95_latency_ms']}ms | Cost: ${cand['total_cost_usd']:.4f}</div>
-      <div style="font-size:12px;color:#94a3b8;">Quality ({c_qual_pct}%)</div>
-      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:6px;"><div style="width:{c_qual_pct}%;height:100%;background:#ef4444;"></div></div>
-      <div style="font-size:12px;color:#94a3b8;">Pass Rate ({c_pass_pct}%)</div>
-      <div style="height:8px;background:#1e293b;border-radius:999px;overflow:hidden;"><div style="width:{c_pass_pct}%;height:100%;background:#f59e0b;"></div></div>
+        raw_html = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Evaluation &amp; Monitoring Dashboard · 3D Telemetry Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #030712;
+      --card-bg: rgba(15, 23, 42, 0.78);
+      --card-border: rgba(56, 189, 248, 0.25);
+      --card-border-glow: rgba(56, 189, 248, 0.55);
+      --primary: #38bdf8;
+      --primary-glow: rgba(56, 189, 248, 0.4);
+      --danger: #ef4444;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      min-height: 100vh;
+      position: relative;
+    }
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .app-container {
+      position: relative;
+      z-index: 10;
+      max-width: 1150px;
+      margin: 0 auto;
+      padding: 40px 24px;
+    }
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(56, 189, 248, 0.12);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s, border-color 0.25s;
+      transform-style: preserve-3d;
+      margin-bottom: 24px;
+    }
+    .glass-card:hover {
+      border-color: var(--card-border-glow);
+      box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.9), 0 0 35px var(--primary-glow);
+    }
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+      margin-bottom: 16px;
+    }
+    .pulse-dot-red {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 10px var(--danger);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    h1 {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .version-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    .ver-card {
+      background: rgba(3, 7, 18, 0.65);
+      border-radius: 16px;
+      padding: 24px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .ver-card.baseline { border-color: rgba(16, 185, 129, 0.4); }
+    .ver-card.candidate { border-color: rgba(239, 68, 68, 0.45); }
+    .ver-title { font-size: 18px; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .progress-wrap { margin-bottom: 14px; }
+    .progress-bar-bg { height: 8px; background: rgba(30, 41, 59, 0.8); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.4s; }
+    .fill-green { background: linear-gradient(90deg, #10b981, #34d399); }
+    .fill-blue { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    .fill-red { background: linear-gradient(90deg, #dc2626, #ef4444); }
+    .fill-amber { background: linear-gradient(90deg, #d97706, #f59e0b); }
+    .trace-card {
+      background: rgba(3, 7, 18, 0.88);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 14px;
+      padding: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 280px;
+      overflow-y: auto;
+      margin-bottom: 20px;
+    }
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.15);
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .footer-bar a { color: var(--primary); text-decoration: none; font-weight: 600; }
+    .footer-bar a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+
+  <div class="app-container">
+    <div class="glass-card">
+      <div class="badge-pill">
+        <span class="pulse-dot-red"></span>
+        CI REGRESSION GATE ACTIVE · PROMPT-V2 REGRESSION CAUGHT
+      </div>
+      <h1>LLM Evaluation &amp; Monitoring Dashboard</h1>
+      <p class="subtitle">
+        Automated CI quality gate catching accuracy degradation, p95 latency anomalies, and token cost spikes before production release.
+      </p>
+
+      <div class="version-grid">
+        <div class="ver-card baseline">
+          <div class="ver-title">
+            <span style="color: #10b981;">🟢 Baseline: __BASE_VER__</span>
+            <span style="font-size: 12px; color: #10b981; font-family: 'JetBrains Mono';">APPROVED PROD</span>
+          </div>
+          <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            p95: <strong>__BASE_P95__ ms</strong> · Total Cost: <strong>$__BASE_COST__</strong>
+          </div>
+          <div class="progress-wrap">
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+              <span style="color:var(--text-muted);">Average Quality Score</span>
+              <span style="font-weight:700; color:#10b981;">__BASE_QUAL__%</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-fill fill-green" style="width:__BASE_QUAL__%;"></div></div>
+          </div>
+          <div class="progress-wrap">
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+              <span style="color:var(--text-muted);">Pass Rate (Exact Match)</span>
+              <span style="font-weight:700; color:#38bdf8;">__BASE_PASS__%</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-fill fill-blue" style="width:__BASE_PASS__%;"></div></div>
+          </div>
+        </div>
+
+        <div class="ver-card candidate">
+          <div class="ver-title">
+            <span style="color: #ef4444;">🚨 Candidate: __CAND_VER__</span>
+            <span style="font-size: 12px; color: #ef4444; font-family: 'JetBrains Mono';">CI GATE BLOCKED</span>
+          </div>
+          <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            p95: <strong>__CAND_P95__ ms</strong> · Total Cost: <strong>$__CAND_COST__</strong>
+          </div>
+          <div class="progress-wrap">
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+              <span style="color:var(--text-muted);">Average Quality Score</span>
+              <span style="font-weight:700; color:#ef4444;">__CAND_QUAL__%</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-fill fill-red" style="width:__CAND_QUAL__%;"></div></div>
+          </div>
+          <div class="progress-wrap">
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+              <span style="color:var(--text-muted);">Pass Rate (Exact Match)</span>
+              <span style="font-weight:700; color:#f59e0b;">__CAND_PASS__%</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-fill fill-amber" style="width:__CAND_PASS__%;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <h3 style="font-size: 16px; margin-bottom: 10px; color: #f87171;">🚨 Caught Regression Failure Reasons</h3>
+      <div class="trace-card">__REASONS_JSON__</div>
+
+      <h3 style="font-size: 16px; margin-bottom: 10px;">🔍 Quarantine Failure Traces (__FAIL_COUNT__ Samples)</h3>
+      <div class="trace-card">__FAILURES_JSON__</div>
+
+      <div class="footer-bar" style="margin-top: 24px;">
+        <span>Portfolio Project by <strong>Kushagra Gupta</strong></span>
+        <span>
+          <a href="/docs" target="_blank">OpenAPI Swagger</a> · 
+          <a href="https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard" target="_blank">GitHub</a>
+        </span>
+      </div>
     </div>
   </div>
-  <h3>Caught Regression Reasons</h3>
-  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;white-space:pre-wrap;word-break:break-word;">{json.dumps(report['reasons'], indent=2)}</pre>
-  <h3>Failed Traces</h3>
-  <pre style="background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;overflow:auto;white-space:pre-wrap;word-break:break-word;">{json.dumps(failures, indent=2)}</pre>
-</main></body></html>"""
+
+  <script>
+    // --- 3D Three.js Interactive Telemetry Globe ---
+    const canvas = document.getElementById('bg-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 28;
+
+    const globeGeo = new THREE.SphereGeometry(12, 28, 28);
+    const globeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 });
+    const globe = new THREE.Mesh(globeGeo, globeMat);
+    scene.add(globe);
+
+    const alertRing = new THREE.Mesh(
+      new THREE.TorusGeometry(15, 0.12, 16, 90),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, wireframe: true, transparent: true, opacity: 0.4 })
+    );
+    alertRing.rotation.x = Math.PI / 3;
+    scene.add(alertRing);
+
+    let mouseX = 0, mouseY = 0;
+    window.addEventListener('mousemove', function(e) {
+      mouseX = (e.clientX - window.innerWidth / 2) * 0.0006;
+      mouseY = (e.clientY - window.innerHeight / 2) * 0.0006;
+    });
+
+    window.addEventListener('resize', function() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      globe.rotation.y += 0.0018 + mouseX * 0.04;
+      globe.rotation.x += 0.001 + mouseY * 0.04;
+      alertRing.rotation.z -= 0.002;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>"""
+        rendered = (
+            raw_html
+            .replace("__BASE_VER__", str(base["prompt_version"]))
+            .replace("__BASE_P95__", str(base["p95_latency_ms"]))
+            .replace("__BASE_COST__", f"{base['total_cost_usd']:.4f}")
+            .replace("__BASE_QUAL__", str(b_qual_pct))
+            .replace("__BASE_PASS__", str(b_pass_pct))
+            .replace("__CAND_VER__", str(cand["prompt_version"]))
+            .replace("__CAND_P95__", str(cand["p95_latency_ms"]))
+            .replace("__CAND_COST__", f"{cand['total_cost_usd']:.4f}")
+            .replace("__CAND_QUAL__", str(c_qual_pct))
+            .replace("__CAND_PASS__", str(c_pass_pct))
+            .replace("__REASONS_JSON__", json.dumps(report["reasons"], indent=2))
+            .replace("__FAIL_COUNT__", str(len(failures)))
+            .replace("__FAILURES_JSON__", json.dumps(failures[:4], indent=2))
         )
+        return HTMLResponse(rendered)
 
     return app
 
