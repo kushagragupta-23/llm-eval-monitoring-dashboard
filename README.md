@@ -28,7 +28,7 @@ pinned: false
 ### 🟢 [**▶ Try the Live Demo on Hugging Face Spaces**](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard)
 > Run live benchmarks across Mistral-7B, Falcon-7B, and Phi-2 — compare latency, accuracy & cost side-by-side.
 
-![Overview Banner](assets/overview-banner.png)
+![Updated UI console](assets/ui-console.png)
 
 </div>
 
@@ -172,7 +172,7 @@ llm-eval-monitoring-dashboard/
 
 | Live Monitoring Dashboard | Model Comparison |
 |---|---|
-| ![Dashboard](assets/ss-home.png) | ![Comparison](assets/ss-demo-run.png) |
+| ![Dashboard](assets/ui-console.png) | ![Comparison](assets/ss-demo-run.png) |
 | **CI Gate — Blocked Release** | **OpenAPI Docs** |
 | ![CI Gate](assets/ss-benchmark.png) | ![Swagger](assets/ss-swagger-api.png) |
 
