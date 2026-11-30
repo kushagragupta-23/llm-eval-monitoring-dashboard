@@ -85,4 +85,5 @@ $('gate-btn').addEventListener('click',runGate); $('traffic-btn').addEventListen
         ],
         accent="#38bdf8",
         accent_2="#fb7185",
+        theme="monitor",
     )
