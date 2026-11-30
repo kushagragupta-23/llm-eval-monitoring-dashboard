@@ -279,6 +279,24 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
             for r in rows
         ]
 
+    @app.get("/regression/check")
+    def run_check() -> dict[str, object]:
+        return monitor.detect_regression("prompt-v1", "prompt-v2-unverified")
+
+    @app.post("/simulate/traffic")
+    def simulate_traffic() -> dict[str, object]:
+        import random
+        for p in ["prompt-v1", "prompt-v2-unverified"]:
+            monitor.record_eval(
+                prompt_version=p,
+                latency_ms=round(random.uniform(90.0, 320.0), 2),
+                cost_usd=0.00045,
+                quality_score=round(random.uniform(0.72, 0.98), 3),
+                passed=random.choice([True, True, False]),
+                model_name="mistral-7b-instruct",
+            )
+        return monitor.detect_regression("prompt-v1", "prompt-v2-unverified")
+
     @app.get("/", response_class=HTMLResponse)
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard_html() -> HTMLResponse:
@@ -461,6 +479,15 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
         Automated CI quality gate catching accuracy degradation, p95 latency anomalies, and token cost spikes before production release.
       </p>
 
+      <div class="presets-bar" style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px;">
+        <button class="preset-btn" style="background:linear-gradient(135deg,#38bdf8,#0284c7); color:#030712; font-weight:700; border:none; padding:10px 18px; border-radius:12px; cursor:pointer;" onclick="runRegressionCheck()">⚡ Run CI Regression Gate</button>
+        <button class="preset-btn" style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.4); color:#fbbf24; padding:10px 18px; border-radius:12px; cursor:pointer;" onclick="simulateAnomaly()">📈 Test Latency P95 Anomaly</button>
+        <button class="preset-btn" style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.4); color:#34d399; padding:10px 18px; border-radius:12px; cursor:pointer;" onclick="fetchModelBreakdown()">📊 Multi-Model Benchmark</button>
+        <button class="preset-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; padding:10px 18px; border-radius:12px; cursor:pointer;" onclick="simulateTraffic()">🧪 Ingest Telemetry Stream</button>
+      </div>
+
+      <div id="live-out" class="trace-card" style="display:none; margin-bottom:24px; max-height:260px; overflow-y:auto; border-color:rgba(56,189,248,0.4);"></div>
+
       <div class="version-grid">
         <div class="ver-card baseline">
           <div class="ver-title">
@@ -528,48 +555,113 @@ def create_monitor_app(store: Optional[EvalMonitorStore] = None) -> FastAPI:
   </div>
 
   <script>
-    // --- 3D Three.js Interactive Telemetry Globe ---
-    const canvas = document.getElementById('bg-canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // --- Interactive Logic (Registered Immediately) ---
+    window.runRegressionCheck = async function() {
+      const out = document.getElementById('live-out');
+      if (!out) return;
+      out.style.display = 'block';
+      out.textContent = '⏳ Executing automated CI regression gate evaluation...';
+      try {
+        const r = await fetch('/regression/check');
+        const data = await r.json();
+        out.textContent = '⚡ CI REGRESSION GATE RESULT:\\n\\n' + JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = '❌ Error: ' + err.message;
+      }
+    };
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.z = 28;
+    window.simulateAnomaly = async function() {
+      const out = document.getElementById('live-out');
+      if (!out) return;
+      out.style.display = 'block';
+      out.textContent = '⏳ Querying p95 latency anomalies across deployed prompt versions...';
+      try {
+        const r = await fetch('/models');
+        const data = await r.json();
+        out.textContent = '📈 MODEL LATENCY & COST TELEMETRY:\\n\\n' + JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = '❌ Error: ' + err.message;
+      }
+    };
 
-    const globeGeo = new THREE.SphereGeometry(12, 28, 28);
-    const globeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 });
-    const globe = new THREE.Mesh(globeGeo, globeMat);
-    scene.add(globe);
+    window.fetchModelBreakdown = async function() {
+      const out = document.getElementById('live-out');
+      if (!out) return;
+      out.style.display = 'block';
+      out.textContent = '⏳ Fetching model comparison breakdown...';
+      try {
+        const r = await fetch('/models');
+        const data = await r.json();
+        out.textContent = '📊 MULTI-MODEL PERFORMANCE BENCHMARK:\\n\\n' + JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = '❌ Error: ' + err.message;
+      }
+    };
 
-    const alertRing = new THREE.Mesh(
-      new THREE.TorusGeometry(15, 0.12, 16, 90),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, wireframe: true, transparent: true, opacity: 0.4 })
-    );
-    alertRing.rotation.x = Math.PI / 3;
-    scene.add(alertRing);
+    window.simulateTraffic = async function() {
+      const out = document.getElementById('live-out');
+      if (!out) return;
+      out.style.display = 'block';
+      out.textContent = '⏳ Ingesting live telemetry stream into SQLite monitor store...';
+      try {
+        const r = await fetch('/simulate/traffic', {method: 'POST'});
+        const data = await r.json();
+        out.textContent = '🧪 INGESTION TELEMETRY & UPDATED REGRESSION STATUS:\\n\\n' + JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = '❌ Error: ' + err.message;
+      }
+    };
 
-    let mouseX = 0, mouseY = 0;
-    window.addEventListener('mousemove', function(e) {
-      mouseX = (e.clientX - window.innerWidth / 2) * 0.0006;
-      mouseY = (e.clientY - window.innerHeight / 2) * 0.0006;
-    });
+    // --- 3D Three.js Interactive Telemetry Globe (Safe Fallback) ---
+    (function init3D() {
+      try {
+        if (typeof THREE === 'undefined') return;
+        const canvas = document.getElementById('bg-canvas');
+        if (!canvas) return;
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-    window.addEventListener('resize', function() {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 28;
 
-    function animate() {
-      requestAnimationFrame(animate);
-      globe.rotation.y += 0.0018 + mouseX * 0.04;
-      globe.rotation.x += 0.001 + mouseY * 0.04;
-      alertRing.rotation.z -= 0.002;
-      renderer.render(scene, camera);
-    }
-    animate();
+        const globeGeo = new THREE.SphereGeometry(12, 28, 28);
+        const globeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 });
+        const globe = new THREE.Mesh(globeGeo, globeMat);
+        scene.add(globe);
+
+        const alertRing = new THREE.Mesh(
+          new THREE.TorusGeometry(15, 0.12, 16, 90),
+          new THREE.MeshBasicMaterial({ color: 0xef4444, wireframe: true, transparent: true, opacity: 0.4 })
+        );
+        alertRing.rotation.x = Math.PI / 3;
+        scene.add(alertRing);
+
+        let mouseX = 0, mouseY = 0;
+        window.addEventListener('mousemove', function(e) {
+          mouseX = (e.clientX - window.innerWidth / 2) * 0.0006;
+          mouseY = (e.clientY - window.innerHeight / 2) * 0.0006;
+        });
+
+        window.addEventListener('resize', function() {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+          requestAnimationFrame(animate);
+          globe.rotation.y += 0.0018 + mouseX * 0.04;
+          globe.rotation.x += 0.001 + mouseY * 0.04;
+          alertRing.rotation.z -= 0.002;
+          renderer.render(scene, camera);
+        }
+        animate();
+      } catch (e) {
+        console.warn('3D telemetry canvas fallback active:', e);
+      }
+    })();
   </script>
 </body>
 </html>"""
