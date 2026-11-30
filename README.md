@@ -1,7 +1,7 @@
 ---
 title: LLM Evaluation & Monitoring Dashboard
 emoji: 📊
-colorFrom: slate
+colorFrom: gray
 colorTo: blue
 sdk: docker
 app_port: 7860
@@ -15,16 +15,17 @@ pinned: false
 
 ### LLMOps telemetry, p95 latency tracking, token cost aggregation, CI regression gate & multi-model benchmarking (Mistral · Falcon · Phi-2)
 
+[![CI](https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=for-the-badge)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3b82f6.svg?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Tests Passing](https://img.shields.io/badge/Tests-2%2F2%20Passing-brightgreen.svg?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
-[![HF Spaces](https://img.shields.io/badge/🤗%20Live%20Demo-HF%20Spaces-FFD21E.svg?style=for-the-badge)](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)
+[![HF Spaces](https://img.shields.io/badge/🤗%20Live%20Demo-HF%20Spaces-FFD21E.svg?style=for-the-badge)](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard)
 [![Mistral](https://img.shields.io/badge/Models-Mistral%20·%20Falcon%20·%20Phi--2-blueviolet.svg?style=for-the-badge)](https://huggingface.co/mistralai)
 
 <br/>
 
-### 🟢 [**▶ Try the Live Demo on Hugging Face Spaces**](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)
+### 🟢 [**▶ Try the Live Demo on Hugging Face Spaces**](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard)
 > Run live benchmarks across Mistral-7B, Falcon-7B, and Phi-2 — compare latency, accuracy & cost side-by-side.
 
 ![Overview Banner](assets/overview-banner.png)
@@ -53,7 +54,7 @@ Benchmark Prompts → HF Models (Mistral / Falcon / Phi-2)
 
 ## 🤗 Hugging Face Spaces — Live Demo
 
-> **[https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard)**
+> **[https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard)**
 
 The live demo lets you:
 - 🏁 **Run multi-model benchmarks** — fire the same prompts at Mistral-7B, Falcon-7B, and Phi-2 simultaneously
@@ -177,6 +178,29 @@ llm-eval-monitoring-dashboard/
 
 ---
 
+
+---
+
+## 🧠 Engineering Decisions & Trade-offs (Systems Deep Dive)
+
+| Decision | Chosen Architecture | Alternative Considered | Why & Trade-off |
+|---|---|---|---|
+| **CI Regression Gate** | **Automated quality drop threshold (fails build)** | Post-deployment manual user feedback | Prompt updates often silently break edge-case reasoning. CI gates catch degradations before release, preventing customer-facing outages. |
+| **Model Diversity** | **Multi-model benchmark (Mistral, Falcon, Phi-2)** | Single vendor evaluation | Comparing multiple architectures on identical prompts allows teams to find optimal cost/latency Pareto frontiers. |
+| **Latency Tracking** | **Rolling p95 latency aggregator** | Simple arithmetic mean | Mean latency hides tail latency spikes. Tracking p95 ensures SLA compliance for real-time user experiences. |
+| **Storage** | **Persistent SQLite / PostgreSQL Eval Ledger** | Ephemeral in-memory metrics | Persistent ledgers allow tracking model drift, prompt quality trends, and cost curves over multiple releases. |
+
+---
+
+## 🎯 2-Minute Interview Walkthrough (Show & Tell)
+
+If you are demonstrating this project in an engineering interview, follow this exact 4-step sequence:
+
+1. **Open the Live Demo**: Navigate to [huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard).
+2. **Review Live Telemetry**: Inspect the dashboard showing p95 latency, token cost calculations, and per-model quality bars.
+3. **Run Multi-Model Benchmark**: Trigger benchmarks across Mistral-7B, Falcon-7B, and Phi-2 → observe real-time latency and exact-match score comparisons.
+4. **Demonstrate CI Gate Blocking**: Call the `/ci-gate` endpoint → show how a detected accuracy regression returns HTTP 422 and halts the deployment pipeline.
+
 ## 🛠️ Tech Stack
 
 `FastAPI` · `Pydantic` · `Mistral-7B` · `Falcon-7B-Instruct` · `Phi-2` · `HF Inference API` · `SQLite` · `pytest` · `Docker`
@@ -187,7 +211,7 @@ llm-eval-monitoring-dashboard/
 
 | Resource | URL |
 |----------|-----|
-| 🤗 Live Demo | [huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta-23/llm-eval-monitoring-dashboard) |
+| 🤗 Live Demo | [huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard](https://huggingface.co/spaces/kushagragupta1998/llm-eval-monitoring-dashboard) |
 | 📦 GitHub | [github.com/kushagragupta-23/llm-eval-monitoring-dashboard](https://github.com/kushagragupta-23/llm-eval-monitoring-dashboard) |
 | 🤖 Mistral-7B | [huggingface.co/mistralai/Mistral-7B-Instruct-v0.3](https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3) |
 | 🤖 Falcon-7B | [huggingface.co/tiiuae/falcon-7b-instruct](https://huggingface.co/tiiuae/falcon-7b-instruct) |
